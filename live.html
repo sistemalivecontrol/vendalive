@@ -39,8 +39,8 @@
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0B193F; min-height: 100vh; padding: 20px; }
-        .container { max-width: 1400px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); overflow: visible; }
-        .header { background: white; padding: 20px 30px; border-bottom: 1px solid #e9ecef; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; border-radius: 20px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); margin-bottom: 25px; position: sticky; top: 0; z-index: 100; }
+        .container { max-width: 1400px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); overflow: hidden; }
+        .header { background: white; padding: 20px 30px; border-bottom: 1px solid #e9ecef; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; border-radius: 20px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); margin-bottom: 25px; }
         .header-left { display: flex; align-items: center; gap: 20px; }
         .btn-voltar { background: #0B193F; color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; font-size: 0.9rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; transition: all 0.3s; }
         .btn-voltar:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4); }
@@ -55,7 +55,7 @@
         .btn-coblive:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(155, 89, 182, 0.4); }
         @media (max-width: 768px) { .header { flex-direction: column; text-align: center; } .header-left { flex-direction: column; gap: 15px; } .user-info { width: 100%; justify-content: center; } }
         .content { padding: 15px 30px 30px 30px; }
-        .table-container { overflow-x: auto; max-height: 65vh; overflow-y: auto; margin-bottom: 30px; border: 1px solid #dee2e6; border-radius: 8px; }
+        .table-container { overflow-x: auto; max-height: 70vh; overflow-y: auto; margin-bottom: 30px; border: 1px solid #dee2e6; border-radius: 8px; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
         th { background: #f8f9fa; color: #495057; font-weight: 600; padding: 12px 8px; text-align: left; border-bottom: 2px solid #dee2e6; position: sticky; top: 0; z-index: 10; }
         td { padding: 8px; border-bottom: 1px solid #dee2e6; position: relative; }
@@ -343,9 +343,6 @@
 <base target="_blank">
 <base target="_blank">
 <base target="_blank">
-<base target="_blank">
-<base target="_blank">
-<base target="_blank">
 </head>
 <body>
     <div class="loading-overlay" id="loadingOverlay" style="display: none;"><div>Verificando autenticação...</div></div>
@@ -560,7 +557,6 @@ let recognition = null, activeInput = null, selectedSuggestionIndex = -1;
 let liveBloqueada = false, inputAtualCadastro = null;
 let livesNaDataSelecionada = [], liveSelecionada = null, liveParaExcluir = null;
 let linhasNaoSalvas = new Set(), compradoresNaLive = new Set();
-let salvandoLinha = new Set(); // LOCK: evita salvamento duplo da mesma linha
 
 // ===== VARIÁVEIS DE GRAVAÇÃO CONTÍNUA =====
 let gravacaoContinuaAtiva = false;
@@ -1174,25 +1170,14 @@ function destacarLinha(linhaId) {
         linha.classList.remove('linha-ativa-voz');
         void linha.offsetWidth;
         linha.classList.add('linha-ativa-voz');
-        // Scroll apenas dentro do container da tabela, não da página inteira
-        const container = document.querySelector('.table-container');
-        if (container) {
-            const linhaRect = linha.getBoundingClientRect();
-            const containerRect = container.getBoundingClientRect();
-            const linhaHeight = linhaRect.height;
-            const containerHeight = containerRect.height;
-            // Calcular scroll para centralizar a linha no container
-            const scrollTop = container.scrollTop + (linhaRect.top - containerRect.top) - (containerHeight / 2) + (linhaHeight / 2);
-            container.scrollTo({ top: Math.max(0, scrollTop), behavior: 'smooth' });
-        }
+        linha.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 }
 
 function focarCampoVoz(linhaId, campo) {
     const input = document.getElementById(`${campo}-${linhaId}`);
     if (input) {
-        // Foca sem causar scroll da página inteira
-        input.focus({ preventScroll: true });
+        input.focus();
         input.select();
         destacarLinha(linhaId);
     }
@@ -1924,45 +1909,8 @@ async function salvarVendaSilencioso(linhaId) {
 async function verificarESalvarAntesDeVerRelatorio() { await verificarESalvarTodasLinhasPendentes(); gerarRelatorioNovaAba(); }
 async function verificarESalvarAntesDeFinalizar() { await verificarESalvarTodasLinhasPendentes(); finalizarLive(); }
 
-async function salvarVendaBlur(linhaId) {
-    // LOCK: evita salvamento duplo se já está salvando
-    if (salvandoLinha.has(linhaId)) {
-        console.log('[BLUR] Linha ' + linhaId + ' já em salvamento. Ignorando blur.');
-        return;
-    }
-    // Se o botão já está verde (salvo), não salva de novo
-    const btnSalvar = document.getElementById('btn-save-' + linhaId);
-    if (btnSalvar && btnSalvar.classList.contains('saved')) {
-        return;
-    }
-    // Só salva automaticamente se valor > 0, código preenchido E comprador/fila preenchido
-    const valorInput = document.getElementById('valor-' + linhaId);
-    const codigoInput = document.getElementById('codigo-' + linhaId);
-    const compradorInput = document.getElementById('comprador-' + linhaId);
-    const filaInput = document.getElementById('fila-' + linhaId);
-
-    const valor = parseFloat(valorInput?.value?.replace(/\./g, '').replace(',', '.')) || 0;
-    const codigo = codigoInput?.value?.trim() || '';
-    const comprador = compradorInput?.value?.trim() || '';
-    const fila = filaInput?.value?.trim() || '';
-
-    // Só salva se: valor > 0, código preenchido, e (comprador OU fila preenchido)
-    if (valor > 0 && codigo && (comprador || fila)) {
-        await salvarVenda(linhaId, false);
-        // Após salvar, centraliza a linha no container da tabela
-        setTimeout(() => destacarLinha(linhaId), 100);
-    }
-}
-
-async function salvarVenda(linhaId, autoAvancar) {
-    if (autoAvancar === undefined) autoAvancar = true;
+async function salvarVenda(linhaId) {
     if (liveBloqueada) return;
-    // LOCK: evita salvamento duplo da mesma linha
-    if (salvandoLinha.has(linhaId)) {
-        console.log('[SALVAR] Linha ' + linhaId + ' já em salvamento. Ignorando chamada duplicada.');
-        return;
-    }
-    salvandoLinha.add(linhaId);
     const btnSalvar = document.getElementById('btn-save-' + linhaId);
     if (btnSalvar) { btnSalvar.classList.add('saving'); btnSalvar.textContent = '⏳'; }
     const valorInput = document.getElementById('valor-' + linhaId);
@@ -2032,7 +1980,7 @@ async function salvarVenda(linhaId, autoAvancar) {
             
             const campoValorProximo = document.getElementById('valor-' + proximaLinha);
             if (campoValorProximo) {
-                campoValorProximo.focus({ preventScroll: true });
+                campoValorProximo.focus();
                 campoValorProximo.select();
                 // Destaca a linha para visualização
                 destacarLinha(proximaLinha);
@@ -2043,9 +1991,6 @@ async function salvarVenda(linhaId, autoAvancar) {
         console.error('Erro ao salvar:', error);
         if (btnSalvar) { btnSalvar.classList.remove('saving'); btnSalvar.textContent = '💾'; }
         showStatus('Erro ao salvar: ' + error.message, 'error');
-    } finally {
-        // Libera o lock após um pequeno delay para garantir que o blur não dispare outro salvamento
-        setTimeout(() => { salvandoLinha.delete(linhaId); }, 500);
     }
 }
 function criarLinhaComDados(venda) {
@@ -2064,20 +2009,21 @@ function criarLinhaComDados(venda) {
         '<td><input type="text" id="codigo-' + venda.linha_id + '" value="' + (venda.codigo || '') + '" onkeydown="navegarCampos(event, ' + venda.linha_id + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" ' + disabled + '></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="comprador-' + venda.linha_id + '" value="' + (venda.comprador || '') + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onblur="salvarVendaBlur(' + venda.linha_id + ')" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
+        '<input type="text" id="comprador-' + venda.linha_id + '" value="' + (venda.comprador || '') + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
         '<div class="suggestions" id="sugestoes-comprador-' + venda.linha_id + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'comprador\', ' + venda.linha_id + ')" title="Colar do clipboard" ' + disabled + '>📋</button>' +
         '</div>' +
         '</td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="fila-' + venda.linha_id + '" value="' + (venda.fila || '') + '" oninput="filtrarSugestoes(this, \'fila\'); marcarLinhaComoNaoSalva(this)" onblur="salvarVendaBlur(' + venda.linha_id + ')" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'fila\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
+        '<input type="text" id="fila-' + venda.linha_id + '" value="' + (venda.fila || '') + '" oninput="filtrarSugestoes(this, \'fila\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'fila\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
         '<div class="suggestions" id="sugestoes-fila-' + venda.linha_id + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'fila\', ' + venda.linha_id + ')" title="Colar do clipboard" ' + disabled + '>📋</button>' +
         '</div>' +
         '</td>' +
         '<td style="white-space: nowrap;">' +
         '<button class="' + btnClass + '" id="btn-save-' + venda.linha_id + '" onclick="salvarVenda(' + venda.linha_id + ')" style="' + btnStyle + '" ' + disabled + ' title="Salvar">💾</button>' +
+        '<button class="btn-limpar" onclick="limparLinha(' + venda.linha_id + ')" ' + disabled + ' title="Limpar">🧹</button>' +
         '</td>';
     tbody.appendChild(tr);
     if (!jaSalvo) verificarCamposObrigatorios(venda.linha_id);
@@ -2096,20 +2042,21 @@ function adicionarLinha() {
         '<td><input type="text" id="codigo-' + linhaCount + '" onkeydown="navegarCampos(event, ' + linhaCount + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)"></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="comprador-' + linhaCount + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onblur="salvarVendaBlur(' + linhaCount + ')" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram">' +
+        '<input type="text" id="comprador-' + linhaCount + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram">' +
         '<div class="suggestions" id="sugestoes-comprador-' + linhaCount + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'comprador\', ' + linhaCount + ')" title="Colar do clipboard">📋</button>' +
         '</div>' +
         '</td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="fila-' + linhaCount + '" oninput="filtrarSugestoes(this, \'fila\'); marcarLinhaComoNaoSalva(this)" onblur="salvarVendaBlur(' + linhaCount + ')" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'fila\')" autocomplete="off" placeholder="Nome ou Instagram">' +
+        '<input type="text" id="fila-' + linhaCount + '" oninput="filtrarSugestoes(this, \'fila\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'fila\')" autocomplete="off" placeholder="Nome ou Instagram">' +
         '<div class="suggestions" id="sugestoes-fila-' + linhaCount + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'fila\', ' + linhaCount + ')" title="Colar do clipboard">📋</button>' +
         '</div>' +
         '</td>' +
         '<td style="white-space: nowrap;">' +
         '<button class="btn-save" id="btn-save-' + linhaCount + '" onclick="salvarVenda(' + linhaCount + ')" style="background: #dc3545;" title="Salvar">💾</button>' +
+        '<button class="btn-limpar" onclick="limparLinha(' + linhaCount + ')" title="Limpar">🧹</button>' +
         '</td>';
     tbody.appendChild(tr);
     linhasNaoSalvas.add(linhaCount);
@@ -2125,11 +2072,11 @@ function navegarCampos(event, linhaId, campoAtual) {
         document.querySelectorAll('.suggestions').forEach(el => el.classList.remove('active'));
         if (idx < campos.length - 1) {
             const next = document.getElementById(campos[idx+1] + '-' + linhaId);
-            if (next) { next.focus({ preventScroll: true }); next.select(); }
+            if (next) { next.focus(); next.select(); }
         } else {
             const btnSalvar = document.getElementById('btn-save-' + linhaId);
             if (btnSalvar) {
-                btnSalvar.focus({ preventScroll: true });
+                btnSalvar.focus();
                 btnSalvar.style.transform = 'scale(1.1)';
                 setTimeout(() => btnSalvar.style.transform = 'scale(1)', 200);
             }
@@ -2169,11 +2116,11 @@ function navegarCamposComSugestoes(event, linhaId, campoAtual) {
         document.querySelectorAll('.suggestions').forEach(el => el.classList.remove('active'));
         if (idx < campos.length - 1) {
             const next = document.getElementById(campos[idx+1] + '-' + linhaId);
-            if (next) { next.focus({ preventScroll: true }); next.select(); }
+            if (next) { next.focus(); next.select(); }
         } else {
             const btnSalvar = document.getElementById('btn-save-' + linhaId);
             if (btnSalvar) {
-                btnSalvar.focus({ preventScroll: true });
+                btnSalvar.focus();
                 btnSalvar.style.transform = 'scale(1.1)';
                 setTimeout(() => btnSalvar.style.transform = 'scale(1)', 200);
             }
@@ -2286,7 +2233,7 @@ function abrirCadastroCliente(nome, linhaId, tipoCampo) {
 
     // Focar no campo nome para edição
     setTimeout(() => {
-        document.getElementById('clienteNome').focus({ preventScroll: true });
+        document.getElementById('clienteNome').focus();
         document.getElementById('clienteNome').select();
     }, 100);
 }async function colarCampo(campo, linhaId) {
@@ -2319,7 +2266,7 @@ function fecharClienteDialog() {
         const input = document.getElementById(inputAtualCadastro.tipoCampo + '-' + inputAtualCadastro.linhaId);
         if (input) {
             setTimeout(() => {
-                input.focus({ preventScroll: true });
+                input.focus();
                 input.select();
             }, 50);
         }
@@ -2450,7 +2397,7 @@ function selecionarSugestao(linhaId, tipoCampo, nome, instagram) {
     const idx = campos.indexOf(tipoCampo);
     if (idx < campos.length - 1) {
         const next = document.getElementById(campos[idx+1] + '-' + linhaId);
-        if (next) next.focus({ preventScroll: true });
+        if (next) next.focus();
     }
 }
 
