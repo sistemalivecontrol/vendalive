@@ -560,6 +560,23 @@ let liveBloqueada = false, inputAtualCadastro = null;
 let livesNaDataSelecionada = [], liveSelecionada = null, liveParaExcluir = null;
 let linhasNaoSalvas = new Set(), compradoresNaLive = new Set();
 
+// ===== FILA DE SALVAMENTO POR LINHA =====
+// Impede que dois eventos salvem a mesma linha simultaneamente.
+// A próxima operação lê os campos novamente quando chegar sua vez.
+const filasSalvamentoLive = new Map();
+function executarNaFilaDeSalvamento(linhaId, operacao) {
+    const chave = `${currentClienteId}|${codigoLiveAtual}|${linhaId}`;
+    const anterior = filasSalvamentoLive.get(chave) || Promise.resolve();
+    const atual = anterior.catch(() => {}).then(operacao);
+    filasSalvamentoLive.set(chave, atual);
+    return atual.finally(() => {
+        if (filasSalvamentoLive.get(chave) === atual) {
+            filasSalvamentoLive.delete(chave);
+        }
+    });
+}
+// ==========================================
+
 // ===== VARIÁVEIS DE GRAVAÇÃO CONTÍNUA =====
 let gravacaoContinuaAtiva = false;
 let recognitionContinua = null;
@@ -1873,33 +1890,47 @@ async function verificarESalvarTodasLinhasPendentes() {
     return sucesso;
 }
 
-async function salvarVendaSilencioso(linhaId) {
+function salvarVendaSilencioso(linhaId) {
+    return executarNaFilaDeSalvamento(linhaId, () => salvarVendaSilenciosoInterno(linhaId));
+}
+
+async function salvarVendaSilenciosoInterno(linhaId) {
     const valorInput = document.getElementById('valor-' + linhaId);
     const valor = parseFloat(valorInput?.value?.replace(/\./g, '').replace(',', '.')) || 0;
     const codigo = document.getElementById('codigo-' + linhaId)?.value || '';
     const comprador = document.getElementById('comprador-' + linhaId)?.value?.trim() || '';
     const fila = document.getElementById('fila-' + linhaId)?.value?.trim() || '';
     if (valor === 0 && !codigo && !comprador) { marcarLinhaComoSalva(linhaId); return; }
-    const { data: existentes, error: checkError } = await window.supabaseClient.from('vendas_live').select('id, updated_at').eq('cliente_id', currentClienteId).eq('codigo_live', codigoLiveAtual).eq('linha_id', linhaId).order('updated_at', { ascending: false }).limit(1);
-    if (checkError) { if (checkError.status === 401) throw checkError; throw checkError; }
-    const existente = (existentes && existentes.length > 0) ? existentes[0] : null;
-    const vendaData = { cliente_id: currentClienteId, codigo_live: codigoLiveAtual, linha_id: linhaId, data_live: dataLiveAtual, item: linhaId, valor: valor, codigo: codigo, comprador: comprador, fila: fila, total: valor, updated_at: new Date().toISOString() };
-    let result;
-    if (existente) {
-        result = await window.supabaseClient.from('vendas_live').update(vendaData).eq('id', existente.id);
-        if (result.error) { if (result.error.status === 401) throw result.error; throw result.error; }
-        const idx = vendas.findIndex(v => v.linha_id === linhaId && v.codigo_live === codigoLiveAtual);
-        if (idx !== -1) vendas[idx] = { ...vendaData, id: existente.id };
-        else vendas.push({ ...vendaData, id: existente.id });
-    } else {
-        result = await window.supabaseClient.from('vendas_live').insert([{ ...vendaData, created_at: new Date().toISOString(), bloqueada: false }]).select();
-        if (result.error) { if (result.error.status === 401) throw result.error; throw result.error; }
-        if (result.data?.[0]) {
-            const idx = vendas.findIndex(v => v.linha_id === linhaId && v.codigo_live === codigoLiveAtual);
-            if (idx !== -1) vendas[idx] = result.data[0];
-            else vendas.push(result.data[0]);
-        }
-    }
+    const vendaData = {
+        cliente_id: currentClienteId,
+        codigo_live: codigoLiveAtual,
+        linha_id: linhaId,
+        data_live: dataLiveAtual,
+        item: linhaId,
+        valor: valor,
+        codigo: codigo,
+        comprador: comprador,
+        fila: fila,
+        total: valor,
+        updated_at: new Date().toISOString()
+    };
+
+    const { data: vendaSalva, error } = await window.supabaseClient
+        .from('vendas_live')
+        .upsert(vendaData, {
+            onConflict: 'cliente_id,codigo_live,linha_id'
+        })
+        .select()
+        .single();
+
+    if (error) throw error;
+
+    const idx = vendas.findIndex(v =>
+        v.linha_id === linhaId && v.codigo_live === codigoLiveAtual
+    );
+    if (idx !== -1) vendas[idx] = vendaSalva;
+    else vendas.push(vendaSalva);
+
     if (comprador) {
         compradoresNaLive.add(comprador.toLowerCase());
         nomesUsadosNaLive.add(comprador.toLowerCase());
@@ -1980,7 +2011,11 @@ document.addEventListener('click', function(event) {
     });
 }, true);
 
-async function salvarVenda(linhaId) {
+function salvarVenda(linhaId) {
+    return executarNaFilaDeSalvamento(linhaId, () => salvarVendaInterno(linhaId));
+}
+
+async function salvarVendaInterno(linhaId) {
     if (liveBloqueada) return;
     const btnSalvar = document.getElementById('btn-save-' + linhaId);
     if (btnSalvar) { btnSalvar.classList.add('saving'); btnSalvar.textContent = '⏳'; }
@@ -1990,26 +2025,42 @@ async function salvarVenda(linhaId) {
     const comprador = document.getElementById('comprador-' + linhaId)?.value?.trim() || '';
     const fila = document.getElementById('fila-' + linhaId)?.value?.trim() || '';
     try {
-        const { data: existentes, error: checkError } = await window.supabaseClient.from('vendas_live').select('id, updated_at').eq('cliente_id', currentClienteId).eq('codigo_live', codigoLiveAtual).eq('linha_id', linhaId).order('updated_at', { ascending: false }).limit(1);
-        if (checkError) { if (checkError.status === 401) { await limparSessaoERedirecionar(); return; } throw checkError; }
-        const existente = (existentes && existentes.length > 0) ? existentes[0] : null;
-        const vendaData = { cliente_id: currentClienteId, codigo_live: codigoLiveAtual, linha_id: linhaId, data_live: dataLiveAtual, item: linhaId, valor: valor, codigo: codigo, comprador: comprador, fila: fila, total: valor, updated_at: new Date().toISOString() };
-        let result;
-        if (existente) {
-            result = await window.supabaseClient.from('vendas_live').update(vendaData).eq('id', existente.id);
-            if (result.error) { if (result.error.status === 401) { await limparSessaoERedirecionar(); return; } throw result.error; }
-            const idx = vendas.findIndex(v => v.linha_id === linhaId && v.codigo_live === codigoLiveAtual);
-            if (idx !== -1) vendas[idx] = { ...vendaData, id: existente.id };
-            else vendas.push({ ...vendaData, id: existente.id });
-        } else {
-            result = await window.supabaseClient.from('vendas_live').insert([{ ...vendaData, created_at: new Date().toISOString(), bloqueada: false }]).select();
-            if (result.error) { if (result.error.status === 401) { await limparSessaoERedirecionar(); return; } throw result.error; }
-            if (result.data?.[0]) {
-                const idx = vendas.findIndex(v => v.linha_id === linhaId && v.codigo_live === codigoLiveAtual);
-                if (idx !== -1) vendas[idx] = result.data[0];
-                else vendas.push(result.data[0]);
+        const vendaData = {
+            cliente_id: currentClienteId,
+            codigo_live: codigoLiveAtual,
+            linha_id: linhaId,
+            data_live: dataLiveAtual,
+            item: linhaId,
+            valor: valor,
+            codigo: codigo,
+            comprador: comprador,
+            fila: fila,
+            total: valor,
+            updated_at: new Date().toISOString()
+        };
+
+        const { data: vendaSalva, error } = await window.supabaseClient
+            .from('vendas_live')
+            .upsert(vendaData, {
+                onConflict: 'cliente_id,codigo_live,linha_id'
+            })
+            .select()
+            .single();
+
+        if (error) {
+            if (error.status === 401) {
+                await limparSessaoERedirecionar();
+                return;
             }
+            throw error;
         }
+
+        const idx = vendas.findIndex(v =>
+            v.linha_id === linhaId && v.codigo_live === codigoLiveAtual
+        );
+        if (idx !== -1) vendas[idx] = vendaSalva;
+        else vendas.push(vendaSalva);
+
         if (comprador) {
             compradoresNaLive.add(comprador.toLowerCase());
             nomesUsadosNaLive.add(comprador.toLowerCase());
