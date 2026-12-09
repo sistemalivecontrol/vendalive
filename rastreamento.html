@@ -1325,7 +1325,7 @@
                     await supabaseClient.from('solicitacoes_pg').update({ status: 'enviado', codigo_rastreio: maisRecente.codigo_rastreio, forma_envio: maisRecente.forma_envio }).eq('id', solicitacaoId);
                 }
                 fecharModalRastreio();
-                await carregarSolicitacoes();
+                await aplicarFiltros(false);
                 showAlert('✅ Rastreamento apagado com sucesso!', 'success');
             } catch (e) { console.error('Erro ao apagar rastreio:', e); showAlert('❌ Erro ao apagar rastreamento: ' + e.message, 'error'); }
         }
