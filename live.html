@@ -564,6 +564,28 @@ let linhasNaoSalvas = new Set(), compradoresNaLive = new Set();
 // Impede que dois eventos salvem a mesma linha simultaneamente.
 // A próxima operação lê os campos novamente quando chegar sua vez.
 const filasSalvamentoLive = new Map();
+const timersAutoSalvarComprador = new Map();
+function agendarAutoSalvarComprador(linhaId) {
+    const id = parseInt(linhaId);
+    if (!Number.isFinite(id) || liveBloqueada) return;
+    const timerAnterior = timersAutoSalvarComprador.get(id);
+    if (timerAnterior) clearTimeout(timerAnterior);
+    const timer = setTimeout(() => {
+        timersAutoSalvarComprador.delete(id);
+        if (liveBloqueada || !document.getElementById('comprador-' + id)) return;
+        const comprador = document.getElementById('comprador-' + id).value.trim();
+        // Não cria uma venda vazia; quando há outros dados, salva também alterações/limpeza do comprador.
+        const valor = parseFloat(document.getElementById('valor-' + id)?.value?.replace(/\./g, '').replace(',', '.')) || 0;
+        const codigo = document.getElementById('codigo-' + id)?.value?.trim() || '';
+        if (comprador || valor > 0 || codigo) {
+            salvarVendaSilencioso(id).catch(error => {
+                console.error('[AUTO-SAVE COMPRADOR] Erro na linha ' + id + ':', error);
+                showStatus('Erro ao salvar comprador: ' + error.message, 'error');
+            });
+        }
+    }, 700);
+    timersAutoSalvarComprador.set(id, timer);
+}
 function executarNaFilaDeSalvamento(linhaId, operacao) {
     const chave = `${currentClienteId}|${codigoLiveAtual}|${linhaId}`;
     const anterior = filasSalvamentoLive.get(chave) || Promise.resolve();
@@ -2131,7 +2153,7 @@ function criarLinhaComDados(venda) {
         '<td><input type="text" id="codigo-' + venda.linha_id + '" value="' + (venda.codigo || '') + '" onkeydown="navegarCampos(event, ' + venda.linha_id + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" onblur="salvarAoSairDoCodigo(event, ' + venda.linha_id + ')" ' + disabled + '></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="comprador-' + venda.linha_id + '" value="' + (venda.comprador || '') + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
+        '<input type="text" id="comprador-' + venda.linha_id + '" value="' + (venda.comprador || '') + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this); agendarAutoSalvarComprador(' + venda.linha_id + ')" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
         '<div class="suggestions" id="sugestoes-comprador-' + venda.linha_id + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'comprador\', ' + venda.linha_id + ')" title="Colar do clipboard" ' + disabled + '>📋</button>' +
         '</div>' +
@@ -2164,7 +2186,7 @@ function adicionarLinha() {
         '<td><input type="text" id="codigo-' + linhaCount + '" onkeydown="navegarCampos(event, ' + linhaCount + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" onblur="salvarAoSairDoCodigo(event, ' + linhaCount + ')"></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
-        '<input type="text" id="comprador-' + linhaCount + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram">' +
+        '<input type="text" id="comprador-' + linhaCount + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this); agendarAutoSalvarComprador(' + linhaCount + ')" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram">' +
         '<div class="suggestions" id="sugestoes-comprador-' + linhaCount + '"></div>' +
         '<button type="button" class="colar-btn" onclick="colarCampo(\'comprador\', ' + linhaCount + ')" title="Colar do clipboard">📋</button>' +
         '</div>' +
@@ -2515,6 +2537,7 @@ function selecionarSugestao(linhaId, tipoCampo, nome, instagram) {
     document.getElementById('sugestoes-' + tipoCampo + '-' + linhaId).classList.remove('active');
     selectedSuggestionIndex = -1;
     marcarLinhaComoNaoSalva(input);
+    if (tipoCampo === 'comprador') agendarAutoSalvarComprador(linhaId);
     const campos = ['valor', 'codigo', 'comprador', 'fila'];
     const idx = campos.indexOf(tipoCampo);
     if (idx < campos.length - 1) {
