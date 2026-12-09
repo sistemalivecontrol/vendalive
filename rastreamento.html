@@ -858,7 +858,7 @@
             return normalizarTexto(texto).includes(normalizarTexto(busca));
         }
 
-        async function aplicarFiltros() {
+        async function aplicarFiltros(mostrarMensagem = true) {
             const numero = document.getElementById('filtroNumero').value.trim();
             const status = document.getElementById('filtroStatus').value;
             const nomeCliente = document.getElementById('filtroNomeCliente').value.trim();
@@ -885,10 +885,14 @@
                 }
                 solicitacoes = resultado;
                 idsSelecionados.clear();
+                // Recarrega os rastreamentos dos pedidos filtrados para atualizar a tabela.
+                await carregarRastreamentos();
                 await carregarPagamentos();
                 atualizarTabela();
                 atualizarEstatisticas();
-                showAlert(`${solicitacoes.length} solicitação(ões) encontrada(s)`, 'success');
+                if (mostrarMensagem) {
+                    showAlert(`${solicitacoes.length} solicitação(ões) encontrada(s)`, 'success');
+                }
             } catch (error) { showAlert('Erro: ' + error.message, 'error'); }
         }
 
@@ -1299,7 +1303,8 @@
                 await supabaseClient.from('solicitacoes_pg').update({ status: 'enviado' }).eq('id', solicitacaoId);
                 showAlert('✅ Rastreio salvo com sucesso!', 'success');
                 fecharModalRastreio();
-                await carregarSolicitacoes();
+                // Atualiza os dados mantendo todos os filtros que estavam aplicados.
+                await aplicarFiltros(false);
             } catch (e) { console.error('Erro ao salvar rastreio:', e); showAlert('❌ Erro ao salvar rastreio: ' + e.message, 'error'); }
         }
 
