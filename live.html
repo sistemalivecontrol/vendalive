@@ -344,6 +344,7 @@
 <base target="_blank">
 <base target="_blank">
 <base target="_blank">
+<base target="_blank">
 </head>
 <body>
     <div class="loading-overlay" id="loadingOverlay" style="display: none;"><div>Verificando autenticação...</div></div>
@@ -1914,21 +1915,6 @@ async function verificarESalvarAntesDeFinalizar() { await verificarESalvarTodasL
 function salvarAoSairDoCodigo(event, linhaId) {
     if (liveBloqueada) return;
 
-    // Não salva se o foco está indo para outro campo da MESMA linha (comprador/fila)
-    // Isso evita salvar desnecessariamente quando o usuário está apenas navegando
-    const elementoFocado = event.relatedTarget;
-    if (elementoFocado) {
-        const idFocado = elementoFocado.id || '';
-        // Se está indo para comprador ou fila da mesma linha, não salva ainda
-        if (idFocado === 'comprador-' + linhaId || idFocado === 'fila-' + linhaId) {
-            return;
-        }
-        // Se está indo para o botão salvar da mesma linha, não salva (o botão já faz isso)
-        if (idFocado === 'btn-save-' + linhaId) {
-            return;
-        }
-    }
-
     // Verifica se a linha tem dados para salvar
     const valorInput = document.getElementById('valor-' + linhaId);
     const codigoInput = document.getElementById('codigo-' + linhaId);
@@ -1939,18 +1925,60 @@ function salvarAoSairDoCodigo(event, linhaId) {
     const temComprador = compradorInput && compradorInput.value.trim();
 
     // Só salva se tiver pelo menos valor E código (campos obrigatórios)
-    // Se tiver comprador também, melhor ainda
     if (temValor && temCodigo) {
         // Pequeno delay para não conflitar com outros eventos
         setTimeout(() => {
             // Verifica novamente se a linha ainda não foi salva
             const btnSalvar = document.getElementById('btn-save-' + linhaId);
             if (btnSalvar && !btnSalvar.classList.contains('saved')) {
+                console.log('[AUTO-SAVE] Salvando linha ' + linhaId + ' ao sair do campo código');
                 salvarVenda(linhaId);
             }
-        }, 100);
+        }, 150);
     }
 }
+
+// ===== LISTENER GLOBAL PARA DETECTAR QUANDO O FOCO SAI DO CAMPO CÓDIGO =====
+// Usa event delegation para capturar blur em qualquer campo código
+document.addEventListener('focusout', function(event) {
+    const target = event.target;
+
+    // Verifica se é um campo código
+    if (target && target.id && target.id.startsWith('codigo-')) {
+        const linhaId = parseInt(target.id.replace('codigo-', ''));
+        if (!isNaN(linhaId)) {
+            console.log('[FOCUSOUT] Saindo do campo código da linha ' + linhaId);
+            salvarAoSairDoCodigo(event, linhaId);
+        }
+    }
+});
+
+// ===== LISTENER PARA QUANDO O USUÁRIO CLICA FORA DA TABELA =====
+// Salva a linha ativa quando clica em qualquer lugar fora dos inputs
+document.addEventListener('click', function(event) {
+    // Se clicou em um input, botão ou suggestion, não faz nada
+    if (event.target.closest('input') || event.target.closest('button') || event.target.closest('.suggestion-item')) {
+        return;
+    }
+
+    // Se clicou fora da tabela, salva todas as linhas pendentes com valor+código
+    const linhasPendentes = document.querySelectorAll('.btn-save:not(.saved)');
+    linhasPendentes.forEach(btn => {
+        const linhaId = parseInt(btn.id.replace('btn-save-', ''));
+        if (!isNaN(linhaId)) {
+            const valorInput = document.getElementById('valor-' + linhaId);
+            const codigoInput = document.getElementById('codigo-' + linhaId);
+
+            const temValor = valorInput && valorInput.value && parseFloat(valorInput.value.replace(/\./g, '').replace(',', '.')) > 0;
+            const temCodigo = codigoInput && codigoInput.value.trim();
+
+            if (temValor && temCodigo) {
+                console.log('[CLICK-AUTO] Salvando linha ' + linhaId + ' ao clicar fora');
+                salvarVenda(linhaId);
+            }
+        }
+    });
+}, true);
 
 async function salvarVenda(linhaId) {
     if (liveBloqueada) return;
