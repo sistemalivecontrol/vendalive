@@ -343,6 +343,7 @@
 <base target="_blank">
 <base target="_blank">
 <base target="_blank">
+<base target="_blank">
 </head>
 <body>
     <div class="loading-overlay" id="loadingOverlay" style="display: none;"><div>Verificando autenticação...</div></div>
@@ -1909,6 +1910,48 @@ async function salvarVendaSilencioso(linhaId) {
 async function verificarESalvarAntesDeVerRelatorio() { await verificarESalvarTodasLinhasPendentes(); gerarRelatorioNovaAba(); }
 async function verificarESalvarAntesDeFinalizar() { await verificarESalvarTodasLinhasPendentes(); finalizarLive(); }
 
+
+function salvarAoSairDoCodigo(event, linhaId) {
+    if (liveBloqueada) return;
+
+    // Não salva se o foco está indo para outro campo da MESMA linha (comprador/fila)
+    // Isso evita salvar desnecessariamente quando o usuário está apenas navegando
+    const elementoFocado = event.relatedTarget;
+    if (elementoFocado) {
+        const idFocado = elementoFocado.id || '';
+        // Se está indo para comprador ou fila da mesma linha, não salva ainda
+        if (idFocado === 'comprador-' + linhaId || idFocado === 'fila-' + linhaId) {
+            return;
+        }
+        // Se está indo para o botão salvar da mesma linha, não salva (o botão já faz isso)
+        if (idFocado === 'btn-save-' + linhaId) {
+            return;
+        }
+    }
+
+    // Verifica se a linha tem dados para salvar
+    const valorInput = document.getElementById('valor-' + linhaId);
+    const codigoInput = document.getElementById('codigo-' + linhaId);
+    const compradorInput = document.getElementById('comprador-' + linhaId);
+
+    const temValor = valorInput && valorInput.value && parseFloat(valorInput.value.replace(/\./g, '').replace(',', '.')) > 0;
+    const temCodigo = codigoInput && codigoInput.value.trim();
+    const temComprador = compradorInput && compradorInput.value.trim();
+
+    // Só salva se tiver pelo menos valor E código (campos obrigatórios)
+    // Se tiver comprador também, melhor ainda
+    if (temValor && temCodigo) {
+        // Pequeno delay para não conflitar com outros eventos
+        setTimeout(() => {
+            // Verifica novamente se a linha ainda não foi salva
+            const btnSalvar = document.getElementById('btn-save-' + linhaId);
+            if (btnSalvar && !btnSalvar.classList.contains('saved')) {
+                salvarVenda(linhaId);
+            }
+        }, 100);
+    }
+}
+
 async function salvarVenda(linhaId) {
     if (liveBloqueada) return;
     const btnSalvar = document.getElementById('btn-save-' + linhaId);
@@ -2006,7 +2049,7 @@ function criarLinhaComDados(venda) {
     tr.innerHTML = 
         '<td><span class="item-number" id="numero-' + venda.linha_id + '">' + venda.linha_id + '</span></td>' +
         '<td><input type="text" class="valor-input" id="valor-' + venda.linha_id + '" value="' + (venda.valor ? venda.valor.toFixed(2).replace('.', ',') : '') + '" placeholder="0,00" onkeydown="navegarCampos(event, ' + venda.linha_id + ', \'valor\')" oninput="formatarValorInput(this); marcarLinhaComoNaoSalva(this)" ' + disabled + '></td>' +
-        '<td><input type="text" id="codigo-' + venda.linha_id + '" value="' + (venda.codigo || '') + '" onkeydown="navegarCampos(event, ' + venda.linha_id + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" ' + disabled + '></td>' +
+        '<td><input type="text" id="codigo-' + venda.linha_id + '" value="' + (venda.codigo || '') + '" onkeydown="navegarCampos(event, ' + venda.linha_id + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" onblur="salvarAoSairDoCodigo(event, ' + venda.linha_id + ')" ' + disabled + '></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
         '<input type="text" id="comprador-' + venda.linha_id + '" value="' + (venda.comprador || '') + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + venda.linha_id + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram" ' + disabled + '>' +
@@ -2039,7 +2082,7 @@ function adicionarLinha() {
     tr.innerHTML = 
         '<td><span class="item-number">' + linhaCount + '</span></td>' +
         '<td><input type="text" class="valor-input" id="valor-' + linhaCount + '" placeholder="0,00" onkeydown="navegarCampos(event, ' + linhaCount + ', \'valor\')" oninput="formatarValorInput(this); marcarLinhaComoNaoSalva(this)"></td>' +
-        '<td><input type="text" id="codigo-' + linhaCount + '" onkeydown="navegarCampos(event, ' + linhaCount + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)"></td>' +
+        '<td><input type="text" id="codigo-' + linhaCount + '" onkeydown="navegarCampos(event, ' + linhaCount + ', \'codigo\')" oninput="marcarLinhaComoNaoSalva(this)" onblur="salvarAoSairDoCodigo(event, ' + linhaCount + ')"></td>' +
         '<td>' +
         '<div class="autocomplete-container">' +
         '<input type="text" id="comprador-' + linhaCount + '" oninput="filtrarSugestoes(this, \'comprador\'); marcarLinhaComoNaoSalva(this)" onkeydown="navegarCamposComSugestoes(event, ' + linhaCount + ', \'comprador\')" autocomplete="off" placeholder="Nome ou Instagram">' +
