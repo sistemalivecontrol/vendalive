@@ -29,20 +29,6 @@
             color: #1a1a2e;
         }
 
-        /* ===== IMAGEM DE HORÁRIOS ===== */
-.imagem-horarios {
-    margin-bottom: 24px;
-    border-radius: 20px;
-    overflow: hidden;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.08);
-}
-
-.imagem-horarios img {
-    width: 100%;
-    display: block;
-    border-radius: 20px;
-}
-
         .container { max-width: 720px; margin: 0 auto; }
 
         /* ===== HEADER MODERNO ===== */
@@ -1428,10 +1414,15 @@
         </div>
         <div id="erroConexao" class="erro-conexao">⚠️ Erro ao conectar com o banco de dados. Verifique sua conexão ou tente recarregar a página.</div>
 
-<!-- IMAGEM DE HORÁRIOS DE ENVIO -->
-<div class="imagem-horarios">
-    <img src="img/horario.jpeg" alt="Prazos de Envios Natal / Fim de Ano" style="width: 100%; border-radius: 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.1);">
-</div>
+        <!-- ALERTA DE ATENCAO DA IMAGEM -->
+        <div class="alerta-atencao" id="alertaAtencao">
+            <div class="alerta-titulo">⚠️ ATENÇÃO</div>
+            <div class="alerta-texto">
+                <p>Alteramos os dias de envios e recebimentos das solicitações!</p>
+                <p>As solicitações ficaram abertas para recebimento até às sextas-feiras de cada semana no horário limite das 17:00 hrs</p>
+                <p>Os envios serão realizados na próxima segunda feira!!</p>
+            </div>
+        </div>
 
         <div id="infoEnvioUnificado" class="info-envio-unificado">
             <span class="emoji-grande">⏰</span>
