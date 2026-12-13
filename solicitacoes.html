@@ -1698,11 +1698,7 @@
             "Vidal Ramos", "Videira", "Vitor Meireles", "Witmarsum", "Xanxere", "Xavantina", "Xaxim", "Zortea"
         ];
 
-        var supabaseClient = null, supabaseConectado = false, clienteIdSistema = null, modoAcesso = 'publico', nomeEmpresa = '';
-        const STORAGE_CONFIG = 'solicitacao_config';
-        const CONFIG_PADRAO = {
-            envio: { titulo: 'Próximo Envio', emoji: '⏰', textoProximaSemana: 'Sua sacola será enviada na <strong>Segunda-feira da próxima semana</strong>', textoEstaSemana: 'Sua sacola será enviada na <strong>Segunda-feira desta semana</strong>', textoPrazo: 'Solicitações abertas até <strong>Sexta-feira {{data}} às 17:00h</strong>' },
-            precos: { floripa: 15.00, sc: 21.99 }
+
         };
         let configAtual = { ...CONFIG_PADRAO };
         var pagamentoConfirmado = false, cobrancaId = null, pollingInterval = null;
